@@ -113,6 +113,9 @@ describe('UI smoke test', () => {
     click('[data-act="swap"]'); await frames(20);
     key('5'); key(']'); key(']'); key('['); await frames(5);
     expect(document.querySelector('#sweepSel')!.textContent).toContain('point 2/6');
+    const idxOpts = [...document.querySelectorAll<HTMLOptionElement>('#sweepIdx option')].map(o => o.value);
+    expect(idxOpts).toEqual(expect.arrayContaining(['AP', 'fwdAmp', 'bwdAmp', 'rm']));
+    expect(document.querySelector('#capSweep')!.textContent).toMatch(/reflected wave [\d.]+ → [\d.]+ mmHg/);
     (document.activeElement as HTMLElement | null)?.blur?.();
     key(' '); await frames(3);
     expect(document.querySelector('#liveTxt')!.textContent).toBe('Paused');
