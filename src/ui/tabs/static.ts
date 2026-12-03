@@ -134,6 +134,9 @@ export function renderValidation(): void {
     </table></div>
     <h3>Trends with age</h3>
     <div class="table-wrap"><table class="vt">${CHECK_HEAD}${checkRows(v3.trends)}</table></div>
+    <h3>Aging compared with Maksuti et al. 2016 (elastance ventricle + Windkessel)</h3>
+    <p class="fine">Maksuti 2016 used the same type of ventricle with a 4-element Windkessel (no wave reflection, heart rate fixed at 67 bpm), prescribed arterial aging (compliance ÷ 4, resistance +5 % per decade from 20 to 80 y) and computed cardiac aging with two rules: E<sub>es</sub> and E<sub>ed</sub> rise with systolic pressure (wall stress held constant) and LVEDP rises so EDV stays constant. Comparison only: nothing in Pulse Lab is fitted to it. Rows marked “typical” differ from Maksuti by design, for the reason given (Methods §17). ${dataScore(v3.maksuti)}</p>
+    <div class="table-wrap"><table class="vt">${CHECK_HEAD}${checkRows(v3.maksuti)}</table></div>
     <h3>Drugs on the ventricle (v3 stage 5): Healthy man (45 y), one full dose, Independent mode</h3>
     <p class="fine">Rows marked “fitted” are the drug's input value set from that study; the others are outputs. ${dataScore(v3.drugs)}</p>
     <div class="table-wrap"><table class="vt">${CHECK_HEAD}${checkRows(v3.drugs)}</table></div>

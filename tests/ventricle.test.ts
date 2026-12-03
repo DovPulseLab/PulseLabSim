@@ -129,6 +129,25 @@ describe('stage 3: calibration by age and sex', () => {
   });
 });
 
+describe('comparison with Maksuti 2016 (aging in an elastance + Windkessel model)', () => {
+  const v = runV3Validation();
+  it('has six rows per sex and is not fitted', () => {
+    expect(v.maksuti).toHaveLength(12);
+    expect(v.maksuti.some(c => c.fitted)).toBe(false);
+  });
+  it('shared trends agree: Ees rise, resistance rise, DBP shape, PP widening', () => {
+    for (const c of v.maksuti.filter(c => /^(Ees rise|Vascular resistance|Central DBP|Central SBP and PP)/.test(c.what))) expect(c.verdict, c.what).toBe('pass');
+  });
+  it('differences by design are pinned so changes are noticed', () => {
+    expect(v.maksuti.filter(c => c.verdict !== 'pass').map(c => `${c.what}: ${c.verdict}`)).toEqual([
+      'Filling with age: EDV and LVEDP, 25 → 80 y (men): near',
+      'Total arterial compliance fall, 25 → 80 y (men): near',
+      'Filling with age: EDV and LVEDP, 25 → 80 y (women): near',
+      'Total arterial compliance fall, 25 → 80 y (women): near'
+    ]);
+  });
+});
+
 describe('v3.2: calibration to Mulligan 2026 (human LV dP/dt and LVEDP)', () => {
   const v = runV3Validation();
   it('every healthy profile has dP/dt max and LVEDP inside its healthy range, and −dP/dt within 100 mmHg/s of it', () => {
