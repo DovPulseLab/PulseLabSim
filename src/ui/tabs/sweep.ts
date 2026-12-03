@@ -14,10 +14,13 @@ import { $, esc } from '../dom';
 const SWEEP_P: { k: keyof Indices; l: string; c: string; on: boolean }[] = [
   { k: 'Ps', l: 'Central SBP', c: '--accent', on: true }, { k: 'bSBP', l: 'Cuff SBP', c: '--brach', on: true },
   { k: 'map', l: 'MAP', c: '--comp', on: true }, { k: 'Pd', l: 'DBP', c: '--fwd', on: true },
-  { k: 'PP', l: 'Central PP', c: '--bwd', on: false }, { k: 'AP', l: 'Augmentation P', c: '--radial', on: false }
+  { k: 'PP', l: 'Central PP', c: '--bwd', on: false }, { k: 'AP', l: 'Augmentation P', c: '--radial', on: false },
+  { k: 'fwdAmp', l: 'Forward wave amplitude', c: '--trend-4', on: false }, { k: 'bwdAmp', l: 'Reflected wave amplitude', c: '--trend-6', on: false }
 ];
 const SWEEP_I: { k: keyof Indices; l: string }[] = [
-  { k: 'AIx', l: 'AIx (%)' }, { k: 'ppa', l: 'PP amplification' }, { k: 'dtp', l: 'Δtp (ms)' }, { k: 'sevr', l: 'SEVR (%)' },
+  { k: 'AIx', l: 'AIx (%)' }, { k: 'AP', l: 'Augmentation pressure (mmHg)' },
+  { k: 'fwdAmp', l: 'Forward wave amplitude (mmHg)' }, { k: 'bwdAmp', l: 'Reflected wave amplitude (mmHg)' }, { k: 'rm', l: 'Reflection magnitude Pb/Pf (%)' },
+  { k: 'ppa', l: 'PP amplification' }, { k: 'dtp', l: 'Δtp (ms)' }, { k: 'sevr', l: 'SEVR (%)' },
   { k: 'Ew', l: 'ΔEw (dyn·s/cm²)' }, { k: 'lsEs', l: 'LSPTI/ESPTI' }, { k: 'ctot', l: 'Compliance (mL/mmHg)' },
   { k: 'tauFit', l: 'Diastolic decay τ (s)' }, { k: 'decayRate', l: 'Diastolic decay rate (mmHg/s)' },
   { k: 'zcDyn', l: 'Zc (dyn·s·cm⁻⁵)' }, { k: 'svrDyn', l: 'SVR (dyn·s·cm⁻⁵)' }, { k: 'co', l: 'CO (L/min)' }, { k: 'cAoOp', l: 'Aortic PWV (m/s)' }
@@ -103,5 +106,5 @@ export function renderSweep(ctx: Ctx): void {
   const m = fam[sel].r.m;
   $('#sweepSel').textContent = `point ${sel + 1}/${nPts}: ${fmtX(sx)} · central ${m.Ps.toFixed(0)}/${m.Pd.toFixed(0)} · AIx ${m.AIx.toFixed(0)} %`;
   const a = dense.m[0], z = dense.m[dense.m.length - 1], d = (k: keyof Indices, f = 0) => `${(a[k] as number).toFixed(f)} → ${(z[k] as number).toFixed(f)}`;
-  $('#capSweep').innerHTML = `Patient ${ctx.active()}, ${c.label.toLowerCase()} ${c.min}–${c.max} ${c.unit}, other inputs held at their current values (after drugs): central SBP ${d('Ps')}, DBP ${d('Pd')}, MAP ${d('map')} mmHg; AIx ${d('AIx')} %; amplification ${d('ppa', 2)}.`;
+  $('#capSweep').innerHTML = `Patient ${ctx.active()}, ${c.label.toLowerCase()} ${c.min}–${c.max} ${c.unit}, other inputs held at their current values (after drugs): central SBP ${d('Ps')}, DBP ${d('Pd')}, MAP ${d('map')} mmHg; AIx ${d('AIx')} %; augmentation pressure ${d('AP', 1)} mmHg; forward wave ${d('fwdAmp', 1)}, reflected wave ${d('bwdAmp', 1)} mmHg (Pb/Pf ${d('rm')} %); amplification ${d('ppa', 2)}.`;
 }
