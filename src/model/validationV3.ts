@@ -2,7 +2,7 @@
    conventions (fitted / data / typical / consistency). */
 import { DEFAULTS, PRESETS, STUDY_PROFILES, STUDY_TARGETS } from '../config/physiology';
 import { applyDrugEffects, type DrugEvent } from '../engine/kinetics';
-import { applyCalibration, bsaDuBois } from './calibrate';
+import { applyCalibration, bsaDuBois, interp } from './calibrate';
 import { weisslerLVET } from './derive';
 import { simulate } from './solve';
 import { herbertRow, jannerAIx, type CheckKind, type StudyCheck } from './validationStudy';
@@ -16,7 +16,7 @@ const fjIdx = (age: number) => age < 35 ? 0 : age < 50 ? 1 : age < 63 ? 2 : 3;
 
 export interface V3Row { name: string; r: LVResult; checks: StudyCheck[]; }
 
-export function runV3Validation(): { profiles: V3Row[]; trends: StudyCheck[]; drugs: StudyCheck[]; rate: StudyCheck[] } {
+export function runV3Validation(): { profiles: V3Row[]; trends: StudyCheck[]; maksuti: StudyCheck[]; drugs: StudyCheck[]; rate: StudyCheck[] } {
   const profiles: V3Row[] = Object.entries(STUDY_PROFILES).map(([name, sp]) => {
     const p = { ...DEFAULTS, ...PRESETS[name] }, r = simulateCalibrated(p), m = r.beat.m;
     const hr = healthyRangeFor(sp.age), hrLab = sp.age >= OLDER_FROM_AGE ? `healthy older adult, ≥ ${OLDER_FROM_AGE} y` : 'normal healthy adult', ctl = LV_PUBLISHED[0];
@@ -58,7 +58,61 @@ export function runV3Validation(): { profiles: V3Row[]; trends: StudyCheck[]; dr
     const m45 = by(pre, 45).beat.m.map, drop = Math.min(by(pre, 65).beat.m.map, by(pre, 80).beat.m.map) - m45;
     trends.push({ kind: 'data', what: `MAP after midlife: lowest of 65 / 80 y minus 45 y (${lab})`, model: `${drop.toFixed(1)} mmHg`, reference: 'plateau after midlife', source: 'Franklin 1997', verdict: drop >= -3 ? 'pass' : drop >= -6 ? 'near' : 'fail' });
   }
-  return { profiles, trends, drugs: v3DrugChecks(), rate: v3RateChecks() };
+  return { profiles, trends, maksuti: v3MaksutiChecks(by), drugs: v3DrugChecks(), rate: v3RateChecks() };
+}
+
+/* ---------- comparison with Maksuti et al. 2016 (aging in an elastance + Windkessel model) ----------
+   Maksuti E, Westerhof N, Westerhof BE, Broomé M, Stergiopulos N. PLoS ONE 2016;11:e0157493.
+   Same ventricle type as v3 (time-varying elastance), coupled to a 4-element Windkessel (no wave
+   reflection), heart rate fixed at 67 bpm. Arterial changes 20 → 80 y were prescribed (compliance
+   2.8 → 0.7 mL/mmHg, linear, from PWV doubling; resistance +5 % per decade). Cardiac changes were
+   computed by two rules: Ees and Eed rise in proportion to systolic pressure (wall stress held
+   constant, Laplace), and LVEDP rises so EDV stays constant (Lakatta 1990). Table 1 values, read
+   here at 25 and 80 y by linear interpolation of their decade values.
+   This is a comparison only: no Pulse Lab input is fitted to it. Where v3 differs by design (EDV
+   from Fujimoto 2012 MRI, LVEDP fixed at Mulligan's 8 mmHg, SBP fitted to Herbert 2014) the row
+   says so. */
+export const MAKSUTI_2016 = {
+  ages: [20, 30, 40, 50, 60, 70, 80],
+  c:   [2.80, 2.45, 2.10, 1.75, 1.40, 1.05, 0.70],          // total arterial compliance, mL/mmHg
+  r:   [0.80, 0.84, 0.88, 0.92, 0.96, 1.00, 1.04],          // vascular resistance, mmHg·s/mL
+  ees: [1.00, 1.03, 1.09, 1.16, 1.24, 1.35, 1.51],          // mmHg/mL (computed by their wall-stress rule)
+  ped: [5.00, 5.10, 5.40, 5.75, 6.10, 6.65, 7.40],          // end-diastolic pressure, mmHg (constant-EDV rule)
+  aorticBP: { arterialOnly: [[100, 76], [122, 55]], withHeart: [[100, 76], [151, 69]] }   // 20 y, 80 y; mmHg
+} as const;
+const mk = (ys: readonly number[], age: number) => interp(MAKSUTI_2016.ages.map((a, i) => [a, ys[i]] as const), age);
+
+export function v3MaksutiChecks(by: (pre: string, age: number) => LVResult): StudyCheck[] {
+  const out: StudyCheck[] = [], src = 'Maksuti 2016';
+  const ratio = (ys: readonly number[]) => mk(ys, 80) / mk(ys, 25);
+  const mEes = 100 * (ratio(MAKSUTI_2016.ees) - 1), mR = 100 * (ratio(MAKSUTI_2016.r) - 1), mC = 1 / ratio(MAKSUTI_2016.c);
+  for (const [lab, pre] of [['men', 'Healthy man'], ['women', 'Healthy woman']] as const) {
+    const y = by(pre, 25), o = by(pre, 80), ages = [25, 45, 65, 80], all = ages.map(a => by(pre, a).beat.m);
+    const dEes = 100 * (o.lvp.ees / y.lvp.ees - 1), dSvr = 100 * (o.beat.m.svrDyn / y.beat.m.svrDyn - 1), cFall = y.beat.m.ctot / o.beat.m.ctot;
+    const dbp = all.map(m => m.Pd), iPeak = dbp.indexOf(Math.max(...dbp));
+    const ppY = y.beat.m.Ps - y.beat.m.Pd, ppO = o.beat.m.Ps - o.beat.m.Pd;
+    out.push(
+      { kind: 'data', what: `Ees rise, 25 → 80 y (${lab})`, model: `${y.lvp.ees.toFixed(2)} → ${o.lvp.ees.toFixed(2)} mmHg/mL (+${dEes.toFixed(0)} %)`,
+        reference: `+${mEes.toFixed(0)} % (${mk(MAKSUTI_2016.ees, 25).toFixed(2)} → ${MAKSUTI_2016.ees[6].toFixed(2)}), from wall-stress normalisation; their absolute Ees is lower (different V0 and flow level)`, source: src,
+        verdict: within(dEes, 30, 75) ? 'pass' : within(dEes, 15, 95) ? 'near' : 'fail' },
+      { kind: 'typical', what: `Filling with age: EDV and LVEDP, 25 → 80 y (${lab})`, model: `EDV ${y.edv.toFixed(0)} → ${o.edv.toFixed(0)} mL; LVEDP ${y.lvedp.toFixed(1)} → ${o.lvedp.toFixed(1)} mmHg`,
+        reference: `EDV held constant (modelling rule, Lakatta 1990), so LVEDP ${mk(MAKSUTI_2016.ped, 25).toFixed(1)} → ${MAKSUTI_2016.ped[6].toFixed(1)} mmHg. Differs by design: v3 takes EDV index from Fujimoto 2012 MRI (falls 66 → 50 mL/m², 28 → 69 y) and holds LVEDP at 8 mmHg (Mulligan 2026)`, source: `${src}; Fujimoto 2012`,
+        verdict: o.edv >= 0.9 * y.edv && o.lvedp > y.lvedp ? 'pass' : 'near' },
+      { kind: 'data', what: `Vascular resistance rise, 25 → 80 y (${lab})`, model: `SVR ${y.beat.m.svrDyn.toFixed(0)} → ${o.beat.m.svrDyn.toFixed(0)} dyn·s·cm⁻⁵ (+${dSvr.toFixed(0)} %)`,
+        reference: `+${mR.toFixed(0)} % (+5 % per decade, from Segers 2007)`, source: src,
+        verdict: within(dSvr, 15, 40) ? 'pass' : within(dSvr, 5, 55) ? 'near' : 'fail' },
+      { kind: 'data', what: `Total arterial compliance fall, 25 → 80 y (${lab})`, model: `${y.beat.m.ctot.toFixed(2)} → ${o.beat.m.ctot.toFixed(2)} mL/mmHg (÷ ${cFall.toFixed(1)})`,
+        reference: `÷ ${mC.toFixed(1)} (${mk(MAKSUTI_2016.c, 25).toFixed(2)} → ${MAKSUTI_2016.c[6].toFixed(2)}; their PWV doubles, compliance ∝ 1/PWV², no change in aortic size). v3 also widens the aorta with age (Campens 2014), which offsets part of the stiffening`, source: `${src}; Campens 2014`,
+        verdict: cFall >= 3 ? 'pass' : cFall >= 1.8 ? 'near' : 'fail' },
+      { kind: 'data', what: `Central DBP: rises to midlife, then falls (${lab})`, model: ages.map((a, i) => `${a} y ${dbp[i].toFixed(0)}`).join(', ') + ' mmHg',
+        reference: `rise then slight fall after ≈ 55 y (Framingham normotensives); Maksuti aortic DBP ${MAKSUTI_2016.aorticBP.withHeart[0][1]} → ${MAKSUTI_2016.aorticBP.withHeart[1][1]} mmHg with cardiac adaptation (${MAKSUTI_2016.aorticBP.arterialOnly[1][1]} with arterial changes only)`, source: `${src}; Franklin 1997`,
+        verdict: iPeak > 0 && iPeak < ages.length - 1 && dbp[ages.length - 1] < dbp[iPeak] ? 'pass' : 'near' },
+      { kind: 'typical', what: `Central SBP and PP, 25 → 80 y (${lab})`, model: `SBP ${y.beat.m.Ps.toFixed(0)} → ${o.beat.m.Ps.toFixed(0)}, PP ${ppY.toFixed(0)} → ${ppO.toFixed(0)} mmHg`,
+        reference: `aortic SBP ${MAKSUTI_2016.aorticBP.withHeart[0][0]} → ${MAKSUTI_2016.aorticBP.withHeart[1][0]} mmHg with cardiac adaptation, toward Framingham normotensives. v3 SBP is fitted to Herbert 2014 (risk-factor-free adults), whose SBP rises less; PP widening is the shared trend`, source: `${src}; Herbert 2014`,
+        verdict: ppO > ppY * 1.3 ? 'pass' : ppO > ppY ? 'near' : 'fail' }
+    );
+  }
+  return out;
 }
 
 

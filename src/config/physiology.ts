@@ -537,6 +537,8 @@ export const CITATIONS = {
   Redfield2005: 'Redfield MM, Jacobsen SJ, Borlaug BA, Rodeheffer RJ, Kass DA. Age- and gender-related ventricular-vascular stiffening: a community-based study. Circulation 2005;112:2254–2262.',
   Phan2016: 'Phan TS, Li JK-J, Segers P, et al. Aging is associated with an earlier arrival of reflected waves without a distal shift in reflection sites. J Am Heart Assoc 2016;5:e003733.',
   Mitchell2010: 'Mitchell GF, Wang N, Palmisano JN, et al. Hemodynamic correlates of blood pressure across the adult age spectrum: noninvasive evaluation in the Framingham Heart Study. Circulation 2010;122:1379–1386.',
+  Maksuti2016: 'Maksuti E, Westerhof N, Westerhof BE, Broomé M, Stergiopulos N. Contribution of the arterial system and the heart to blood pressure during normal aging – a simulation study. PLoS ONE 2016;11:e0157493.',
+  Lakatta1990: 'Lakatta EG. Changes in cardiovascular function with aging. Eur Heart J 1990;11 Suppl C:22–29.',
   Franklin1997: 'Franklin SS, Gustin W 4th, Wong ND, et al. Hemodynamic patterns of age-related changes in blood pressure: the Framingham Heart Study. Circulation 1997;96:308–315.',
   Nichols1985: 'Nichols WW, O\'Rourke MF, Avolio AP, et al. Effects of age on ventricular-vascular coupling. Am J Cardiol 1985;55:1179–1184.',
   Azizzadeh2024: 'Azizzadeh M, et al. Reference equations for pulse wave velocity, augmentation index, and forward and backward wave amplitudes. Sci Rep 2024;14:23151.',
