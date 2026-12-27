@@ -49,7 +49,9 @@ export const REPORT_MEASURES: { key: string; label: string; dp: number; lv?: boo
   { key: 'EF', label: 'Ejection fraction', dp: 0, lv: true }, { key: 'LV_dPdt_max', label: 'LV dP/dt max', dp: 0, lv: true },
   { key: 'LVEDP', label: 'LVEDP', dp: 1, lv: true }, { key: 'LVESP', label: 'LVESP', dp: 0, lv: true },
   { key: 'EDV', label: 'EDV', dp: 0, lv: true }, { key: 'ESV', label: 'ESV', dp: 0, lv: true },
-  { key: 'VCO_Ees', label: 'Fitted Ees (occlusion)', dp: 2, lv: true }
+  { key: 'VCO_Ees', label: 'Fitted Ees (occlusion)', dp: 2, lv: true },
+  { key: 'VCO_SW', label: 'Stroke work SW', dp: 0, lv: true }, { key: 'VCO_PE', label: 'Potential energy PE', dp: 0, lv: true },
+  { key: 'VCO_PVA', label: 'Pressure–volume area PVA', dp: 0, lv: true }, { key: 'VCO_ME', label: 'Efficiency SW/PVA', dp: 2, lv: true }
 ];
 
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);

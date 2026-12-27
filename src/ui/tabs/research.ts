@@ -20,7 +20,7 @@ export function buildResearch(_ctx: Ctx): void {
   $('#pane-research').innerHTML = `
   <div class="card prose" style="max-width:none">
     <h2>Research generator <span class="muted">run healthy patients across heart rates and export to Excel</span></h2>
-    <p>Tick what you want in the report. Each patient is a healthy adult of the chosen sex and age, calibrated from the same reference data as the presets (aortic diameter, PWV, stroke volume, SVR, and with the ventricle, contractility). Every patient is run at every heart rate in each chosen mode, with no drugs. The workbook has a <b>Results</b> sheet (one row per patient × mode × heart rate), a <b>Patient profiles</b> sheet (values at rest), one <b>waveform</b> sheet per patient (aortic pressure, flow and dP/dt, synchronized, at the chosen sampling rate; with the ventricle also LV pressure, volume and dP/dt, each beat starting at end-diastole), optional <b>caval occlusion</b> sheets (ESPVR fits, beat-by-beat end-diastolic and end-systolic points, loops), and a README.</p>
+    <p>Tick what you want in the report. Each patient is a healthy adult of the chosen sex and age, calibrated from the same reference data as the presets (aortic diameter, PWV, stroke volume, SVR, and with the ventricle, contractility). Every patient is run at every heart rate in each chosen mode, with no drugs. The workbook has a <b>Results</b> sheet (one row per patient × mode × heart rate), a <b>Patient profiles</b> sheet (values at rest), one <b>waveform</b> sheet per patient (aortic pressure, flow and dP/dt, synchronized, at the chosen sampling rate; with the ventricle also LV pressure, volume and dP/dt, each beat starting at end-diastole), optional <b>caval occlusion</b> sheets (ESPVR fits, beat-by-beat end-diastolic and end-systolic points, stroke work and PVA, loops), and a README.</p>
     <div class="rs-grid">
       <label>Sex</label><div id="rsSexes"><label class="chk"><input type="checkbox" value="0" checked> Men</label><label class="chk"><input type="checkbox" value="1"> Women</label> <span class="muted">(both = each age for each sex)</span></div>
       <label>Ages (y)</label><div id="rsAges">${RESEARCH_AGES.map((a, i) => `<label class="chk"><input type="checkbox" data-slot="${i}" checked> <input type="number" class="rs-age" data-slot="${i}" value="${a}" min="18" max="90" step="1" aria-label="Age ${i + 1}"></label>`).join('')}<span class="muted">up to four; untick to leave one out</span></div>
@@ -34,6 +34,7 @@ export function buildResearch(_ctx: Ctx): void {
         <br>fall in P<sub>es</sub> <select id="rsVcoDrop">${[15, 20, 25, 30, 35].map(v => `<option value="${v}"${v === 25 ? ' selected' : ''}>${v} mmHg</option>`).join('')}</select>
         over <select id="rsVcoBeats">${[8, 10, 12, 15].map(v => `<option value="${v}"${v === 12 ? ' selected' : ''}>${v}</option>`).join('')}</select> beats
         <label class="chk"><input type="checkbox" id="rsVcoLoops" checked> Loops sheet (resting runs)</label>
+        <label class="chk"><input type="checkbox" id="rsVcoEnergetics" checked> Energetics sheet (Ca, SW, PE, PVA, ME for every beat)</label>
         <span class="muted" id="rsVcoEst"></span></div>
       <label>Sheets</label><div><label class="chk"><input type="checkbox" id="rsProfiles" checked> Patient profiles</label><label class="chk"><input type="checkbox" id="rsWaves" checked> Waveforms (pressure, flow, dP/dt)</label> at <select id="rsFs">${RATES.map(r => `<option value="${r}"${r === DEFAULT_FS ? ' selected' : ''}>${r} Hz</option>`).join('')}</select></div>
       <label>Report columns</label><div><div id="rsCols">${Object.entries(OUTPUT_LABELS).map(([k, l]) => `<label class="chk"><input type="checkbox" value="${k}" checked> ${l}</label>`).join('')}</div>
@@ -45,7 +46,7 @@ export function buildResearch(_ctx: Ctx): void {
       <button class="btn" id="rsReport">View report</button>
       <button class="btn" id="rsPdf">Save report as PDF</button></div>
     <div class="rs-bar" id="rsBar" hidden><div id="rsBarFill"></div></div>
-    <p class="fine">Caval occlusion needs the Ventricle (v3) heart model. It lowers left-atrial filling pressure over the chosen beats until end-systolic pressure has fallen by the chosen amount, with heart rate, contractility and arteries held, and fits the ESPVR (sheets <b>Occlusion fits</b>, <b>Occlusion beats</b> and, if ticked, <b>Occlusion loops</b>; same model as the Cardiac cycle tab). Waveform dP/dt uses a 5-point Savitzky–Golay filter. Physiologic adds only baroreflex buffering of drug effects to the Pacing relation, so with no drugs it gives the same numbers as Pacing. EF, dP/dt max, LVEDP and LVESP need the Ventricle (v3) heart model; with Fixed flow those columns are blank. Ages below 25 y use the 25-year-old reference data. Higher sampling rates make larger files (1000 Hz ≈ 4 × the size of 250 Hz). Educational model output, not patient data.</p>
+    <p class="fine">Caval occlusion needs the Ventricle (v3) heart model. It lowers left-atrial filling pressure over the chosen beats until end-systolic pressure has fallen by the chosen amount, with heart rate, contractility and arteries held, and fits the ESPVR (sheets <b>Occlusion fits</b>, <b>Occlusion beats</b> and, if ticked, <b>Occlusion energetics</b> and <b>Occlusion loops</b>; same model as the Cardiac cycle tab). Waveform dP/dt uses a 5-point Savitzky–Golay filter. Physiologic adds only baroreflex buffering of drug effects to the Pacing relation, so with no drugs it gives the same numbers as Pacing. EF, dP/dt max, LVEDP and LVESP need the Ventricle (v3) heart model; with Fixed flow those columns are blank. Ages below 25 y use the 25-year-old reference data. Higher sampling rates make larger files (1000 Hz ≈ 4 × the size of 250 Hz). Educational model output, not patient data.</p>
     <div id="rsSummary"></div>
   </div>
   <div class="card">
@@ -152,7 +153,7 @@ async function run(): Promise<void> {
     const sheets = researchWorkbook(patients, runs, {
       fs, created: new Date().toISOString(), version: 'v3', options: o,
       columns: checked2('#rsCols'), profiles: ($('#rsProfiles') as HTMLInputElement).checked, waveforms: ($('#rsWaves') as HTMLInputElement).checked,
-      vcoLoops: ($('#rsVcoLoops') as HTMLInputElement).checked
+      vcoLoops: ($('#rsVcoLoops') as HTMLInputElement).checked, vcoEnergetics: ($('#rsVcoEnergetics') as HTMLInputElement).checked
     });
     const stamp = new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-');
     lastRun = { sheets, stem: `pulse-lab-research-${o.sexes.length > 1 ? 'men-women' : o.sexes[0] ? 'women' : 'men'}-${stamp}` };

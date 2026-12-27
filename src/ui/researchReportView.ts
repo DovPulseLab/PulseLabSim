@@ -110,7 +110,8 @@ export function reportHtml(r: ResearchReport, source: string): string {
   const slopeRows = REPORT_MEASURES.filter(mm => r.trends.some(t => t.key === mm.key && t.mode === mode0));
   const slopeTbl = `<table class="rp-t rp-st"><thead><tr><th class="l">Measure</th><th>Unit</th>${r.patients.map(p => `<th>${esc(p.id)}</th>`).join('')}</tr></thead><tbody>
     ${slopeRows.map(mm => { const t = r.trends.find(t => t.key === mm.key && t.mode === mode0)!; return `<tr><td class="l">${esc(mm.label)}</td><td>${esc(t.unit)}</td>${r.patients.map(p => { const q = t.per.find(x => x.patient === p.id); return `<td>${q ? `${sgn(q.slope10, mm.dp + 1 > 3 ? 0 : mm.dp + 1)}${q.r2 < 0.9 ? '<sup>†</sup>' : ''}` : '—'}</td>`; }).join('')}</tr>`; }).join('')}</tbody></table>`;
-  const PROF: [string, string, number][] = [['Height', 'cm', 0], ['Weight', 'kg', 0], ['Stroke volume at rest', 'mL', 0], ['Cardiac output at rest', 'L/min', 2], ['SVR at rest', 'dyn·s·cm⁻⁵', 0], ['Aortic PWV at rest (operating)', 'm/s', 1], ['Aortic diameter', 'cm', 2], ['Reflection coefficient Γ', '', 2], ['Cuff BP at rest', 'mmHg', 0], ['Central BP at rest', 'mmHg', 0], ['AIx at rest', '%', 0], ['Ees (contractility)', 'mmHg/mL', 2], ['EF at rest', '%', 0], ['LVEDP at rest', 'mmHg', 1], ['Occlusion ESPVR slope Ees (fitted)', 'mmHg/mL', 2]];
+  const PROF: [string, string, number][] = [['Height', 'cm', 0], ['Weight', 'kg', 0], ['Stroke volume at rest', 'mL', 0], ['Cardiac output at rest', 'L/min', 2], ['SVR at rest', 'dyn·s·cm⁻⁵', 0], ['Aortic PWV at rest (operating)', 'm/s', 1], ['Aortic diameter', 'cm', 2], ['Reflection coefficient Γ', '', 2], ['Cuff BP at rest', 'mmHg', 0], ['Central BP at rest', 'mmHg', 0], ['AIx at rest', '%', 0], ['Ees (contractility)', 'mmHg/mL', 2], ['EF at rest', '%', 0], ['LVEDP at rest', 'mmHg', 1], ['Occlusion ESPVR slope Ees (fitted)', 'mmHg/mL', 2],
+    ['Stroke work SW (control beat)', 'mmHg·mL', 0], ['Pressure–volume area PVA (control beat)', 'mmHg·mL', 0], ['Mechanical efficiency SW/PVA (control beat)', '', 2]];
   const profRows = PROF.filter(([k]) => r.patients.some(p => p.profile[k] != null && p.profile[k] !== ''));
   const profTbl = profRows.length ? `<table class="rp-t rp-st"><thead><tr><th class="l">Measure</th><th>Unit</th>${r.patients.map(p => `<th>${esc(p.id)}</th>`).join('')}</tr></thead><tbody>
     ${profRows.map(([k, u, dp]) => `<tr><td class="l">${esc(k.replace(' at rest', '').replace(' (operating)', ''))}</td><td>${esc(u)}</td>${r.patients.map(p => { const v = p.profile[k]; return `<td>${isNum(v) ? f(v, dp) : esc(v ?? '—')}</td>`; }).join('')}</tr>`).join('')}</tbody></table>` : '';
@@ -120,7 +121,7 @@ export function reportHtml(r: ResearchReport, source: string): string {
   // 3 · trend charts, 8 per page, per mode
   const GROUPS: [string, string[]][] = [
     ['Blood pressure and arteries', ['cuff_SBP', 'cuff_DBP', 'central_SBP', 'central_DBP', 'central_PP', 'augmentation_pressure_AP', 'AIx', 'MAP', 'SVR', 'tau_RC', 'stroke_volume', 'cardiac_output']],
-    ['Left ventricle', ['ejection_duration', 'EF', 'LV_dPdt_max', 'LVEDP', 'LVESP', 'EDV', 'ESV', 'VCO_Ees']]];
+    ['Left ventricle', ['ejection_duration', 'EF', 'LV_dPdt_max', 'LVEDP', 'LVESP', 'EDV', 'ESV', 'VCO_Ees', 'VCO_SW', 'VCO_PE', 'VCO_PVA', 'VCO_ME']]];
   for (const mode of r.modes) for (const [gname, keys] of GROUPS) {
     const charts = keys.filter(k => r.rows.some(x => x.mode === mode && isNum(x[k]))).map(k => {
       const mm = REPORT_MEASURES.find(q => q.key === k)!;
@@ -153,7 +154,7 @@ export function reportHtml(r: ResearchReport, source: string): string {
   }
 
   // 6 · notes
-  const NOTE_KEYS = ['Independent', 'Pacing', 'Physiologic', 'Waveform sheets', 'dP/dt', 'Vena caval occlusion'];
+  const NOTE_KEYS = ['Independent', 'Pacing', 'Physiologic', 'Waveform sheets', 'dP/dt', 'Vena caval occlusion', 'Occlusion energetics'];
   const notes = NOTE_KEYS.filter(k => m[k]).map(k => `<tr><th>${esc(k)}</th><td>${esc(m[k])}</td></tr>`).join('');
   add('Notes', `<h2>Notes and definitions</h2><table class="rp-kvt rp-notes">${notes}
     <tr><th>Change per 10 bpm</th><td>Least-squares slope of the measure against heart rate across all heart rates run, multiplied by 10. r² shows how close to a straight line the change is.</td></tr>

@@ -73,7 +73,7 @@ describe('research: vena caval occlusion', () => {
     expect(r.patients[0].vco!.espvr.r2).toBeGreaterThan(0.99);
     expect(r.runs.every(x => !x.vco)).toBe(true);
     const sh = researchWorkbook(r.patients, r.runs, { fs: 500, created: 't', version: 'v3', options: vo });
-    expect(sh.map(s => s.name)).toEqual(['Results', 'Summary tables', 'Patient profiles', 'Occlusion fits', 'Occlusion beats', 'Occlusion loops (rest)', 'M40 waveforms', 'README']);
+    expect(sh.map(s => s.name)).toEqual(['Results', 'Summary tables', 'Patient profiles', 'Occlusion fits', 'Occlusion beats', 'Occlusion energetics', 'Occlusion loops (rest)', 'M40 waveforms', 'README']);
     expect(sh[0].rows[0]).not.toContain('VCO_Ees');
     expect(sh[3].rows.length).toBe(3);                       // header, units, rest
     expect(sh[4].rows.length).toBe(2 + 11);                  // control + 10 beats
