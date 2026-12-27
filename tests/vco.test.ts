@@ -45,7 +45,7 @@ describe('vena caval occlusion', () => {
     expect(w.plv[0]).toBeLessThan(20);                  // starts at end-diastole (LVEDP), not aortic diastolic pressure
     expect(Math.max(...w.dpdt)).toBeGreaterThan(800);
     const sheets = vcoWorkbook(r, { fs: 500, created: 'x', version: 'v3.1', patient: 'A' });
-    expect(sheets.map(s => s.name)).toEqual(['VCO waveforms', 'VCO beats', 'ESPVR', 'README']);
+    expect(sheets.map(s => s.name)).toEqual(['VCO waveforms', 'VCO beats', 'VCO energetics', 'ESPVR', 'README']);
     expect(sheets[1].rows.length).toBe(2 + r.beats.length);
     expect(sheets[0].rows.length).toBe(2 + w.t.length);
   });

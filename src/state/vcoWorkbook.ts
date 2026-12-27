@@ -3,6 +3,7 @@
    and isochrones. Pure: takes a VCOResult, returns sheets. */
 import { sg5Derivative } from '../model/waveformExport';
 import type { VCOResult } from '../model/vco';
+import { ENERGETICS_COLUMNS, ENERGETICS_NOTE, vcoEnergetics } from '../model/vcoEnergetics';
 import type { Sheet } from './xlsx';
 
 const round = (v: number, d: number) => { if (!Number.isFinite(v)) return ''; const k = 10 ** d; return Math.round(v * k) / k; };
@@ -49,6 +50,13 @@ export function vcoWorkbook(r: VCOResult, o: { fs: number; created: string; vers
       ...r.beats.map(b => [b.n, round(b.pla, 2), round(b.edv, 2), round(b.edp, 2), round(b.esv, 2), round(b.esp, 2), round(b.tEs * 1000, 1), round(b.sv, 2), round(b.lvsp, 1), round(b.dpdtMax, 0), round(b.aoSys, 1), round(b.aoDia, 1)])
     ]
   };
+  const energetics: Sheet = {
+    name: 'VCO energetics', headerRows: 2, widths: [11, ...ENERGETICS_COLUMNS.map(([, u]) => Math.max(10, u.length + 2))],
+    rows: [
+      ['beat', ...ENERGETICS_COLUMNS.map(c => c[0])], ['0 = control', ...ENERGETICS_COLUMNS.map(c => c[1])],
+      ...vcoEnergetics(r).map(e => [e.n, ...ENERGETICS_COLUMNS.map(([, , get, d]) => round(get(e), d))])
+    ]
+  };
   const fit: Sheet = {
     name: 'ESPVR', headerRows: 1, widths: [34, 14, 14, 12, 10],
     rows: [
@@ -76,10 +84,11 @@ export function vcoWorkbook(r: VCOResult, o: { fs: number; created: string; vers
       ['Maneuver', 'Transient preload reduction: mean left-atrial (filling) pressure falls exponentially (time constant one third of the run) by the amount that lowers end-systolic pressure by the requested value from beat 0 to the last beat. Heart rate, contractility and the arteries are held constant (no baroreflex), as in the first beats after occlusion analysed in the literature (Little et al. 1989; Freeman et al. 1986; Kass et al. 1987).'],
       ['Model', 'Same time-varying elastance ventricle as the steady beat, stepped in time against this patient’s arterial input impedance written as an impulse response (P_Ao = Zc·Q + g * Q + Pzf). With no occlusion the run repeats the steady beat.'],
       ['End-systole', 'Point of maximal P/(V − V0) in each beat, V0 iterated with the regression (Kono 1984; Sagawa 1981). ESPVR = least-squares line through those points. The fitted slope is below the model’s input Ees because of the ejection effect (pressure falls with outflow, Shroff 1985), which is larger at higher preload: it is what a catheter measurement of this ventricle would report.'],
+      ['VCO energetics', ENERGETICS_NOTE],
       ['Isochrones', 'Least-squares lines through the points every loop reaches at the same time after the onset of contraction (Suga & Sagawa 1974).'],
       ['dP/dt', 'lv_dPdt: 5-point Savitzky–Golay first-derivative filter on the exported samples, [−2P(i−2) − P(i−1) + P(i+1) + 2P(i+2)] / (10 Δt). The first rows use the end of the (steady) control beat before time 0; the last two rows extrapolate.'],
       ['Important', 'Educational model output, not measured patient data. Not a medical device.']
     ]
   };
-  return [wave, beats, fit, readme];
+  return [wave, beats, energetics, fit, readme];
 }

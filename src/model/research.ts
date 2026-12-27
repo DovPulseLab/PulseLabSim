@@ -15,6 +15,7 @@ import { applyDrugEffects } from '../engine/kinetics';
 import { applyCalibration, bsaDuBois, extrapolatedAt, interp } from './calibrate';
 import { simulate, type BeatResult } from './solve';
 import { simulateVCO, type VCOResult } from './vco';
+import { vcoEnergetics, type VCOEnergeticsRow } from './vcoEnergetics';
 
 export const RESEARCH_AGES = [20, 40, 60, 80] as const;
 export const RESEARCH_HRS = [60, 70, 80, 90, 100, 110, 120] as const;
@@ -129,10 +130,14 @@ export const RESULT_COLUMNS: [string, string, (r: ResearchRun) => number | strin
   ['inputs_at_slider_limit', '', r => r.clamped.join(' ')]
 ];
 
+/** Energetics of the control beat (before filling falls) of an occlusion. */
+const ctl = (v: VCOResult | undefined, k: keyof VCOEnergeticsRow): number | string => (v ? vcoEnergetics(v)[0][k] : '');
+
 /** Occlusion columns, added to the results sheet when the occlusion ran at every heart rate. */
 export const VCO_COLUMNS: [string, string, (r: ResearchRun) => number | string][] = [
   ['VCO_Ees', 'mmHg/mL', r => r.vco?.espvr.slope ?? ''], ['VCO_V0', 'mL', r => r.vco?.espvr.v0 ?? ''], ['VCO_r2', '', r => r.vco?.espvr.r2 ?? ''],
-  ['VCO_Pes_fall', 'mmHg', r => r.vco?.dropPes ?? ''], ['VCO_filling_fall', 'mmHg', r => r.vco?.dPla ?? '']
+  ['VCO_Pes_fall', 'mmHg', r => r.vco?.dropPes ?? ''], ['VCO_filling_fall', 'mmHg', r => r.vco?.dPla ?? ''],
+  ['VCO_SW', 'mmHg·mL', r => ctl(r.vco, 'sw')], ['VCO_PE', 'mmHg·mL', r => ctl(r.vco, 'pe')], ['VCO_PVA', 'mmHg·mL', r => ctl(r.vco, 'pva')], ['VCO_ME', 'SW/PVA', r => ctl(r.vco, 'me')]
 ];
 
 /** Columns always written (they identify the row). */
@@ -166,7 +171,9 @@ export const VCO_PROFILE_ROWS: [string, string, (p: ResearchPatient) => number |
   ['Occlusion ESPVR slope Ees (fitted)', 'mmHg/mL', p => p.vco?.espvr.slope ?? ''], ['Occlusion ESPVR V0 (fitted)', 'mL', p => p.vco?.espvr.v0 ?? ''],
   ['Occlusion ESPVR r²', '', p => p.vco?.espvr.r2 ?? ''], ['Occlusion: fall in Pes', 'mmHg', p => p.vco?.dropPes ?? ''],
   ['Occlusion: filling pressure before → after', 'mmHg', p => p.vco ? `${p.vco.pla0.toFixed(1)} → ${(p.vco.pla0 - p.vco.dPla).toFixed(1)}` : ''],
-  ['Occlusion: EDV first → last beat', 'mL', p => p.vco ? `${p.vco.beats[0].edv.toFixed(0)} → ${p.vco.beats[p.vco.beats.length - 1].edv.toFixed(0)}` : '']
+  ['Occlusion: EDV first → last beat', 'mL', p => p.vco ? `${p.vco.beats[0].edv.toFixed(0)} → ${p.vco.beats[p.vco.beats.length - 1].edv.toFixed(0)}` : ''],
+  ['Stroke work SW (control beat)', 'mmHg·mL', p => ctl(p.vco, 'sw')], ['Potential energy PE (control beat)', 'mmHg·mL', p => ctl(p.vco, 'pe')],
+  ['Pressure–volume area PVA (control beat)', 'mmHg·mL', p => ctl(p.vco, 'pva')], ['Mechanical efficiency SW/PVA (control beat)', '', p => ctl(p.vco, 'me')]
 ];
 
 export const PACING_NOTE = `Pacing: cardiac output × (1 + ${(RESPONSE.pacingCoPerBpm * 100).toFixed(3)} %/bpm) and MAP × (1 + ${(RESPONSE.pacingMapPerBpm * 100).toFixed(2)} %/bpm) above the resting rate (Ross 1965; Lazim 2025).`;

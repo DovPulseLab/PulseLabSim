@@ -4,6 +4,7 @@
 import { resampleBeat } from '../model/waveformExport';
 import { ID_COLUMNS, PACING_NOTE, PROFILE_ROWS, RESULT_COLUMNS, VCO_COLUMNS, VCO_PROFILE_ROWS, type ResearchOptions, type ResearchPatient, type ResearchRun } from '../model/research';
 import type { VCOResult } from '../model/vco';
+import { ENERGETICS_COLUMNS, ENERGETICS_NOTE, vcoEnergetics } from '../model/vcoEnergetics';
 import { resampleVCO } from './vcoWorkbook';
 import type { Cell, Sheet } from './xlsx';
 
@@ -18,6 +19,8 @@ export interface ResearchWorkbookOptions {
   waveforms?: boolean;  // default true
   /** occlusion loop sheet (LV pressure and volume of every occlusion beat, resting run); default true when the occlusion ran */
   vcoLoops?: boolean;
+  /** occlusion energetics sheet (Ca, SW, PE, PVA, ME for every beat of every occlusion); default true when the occlusion ran */
+  vcoEnergetics?: boolean;
 }
 
 /** One beat per run, resampled at fs (Hz). With the ventricle, time 0 = onset of contraction
@@ -51,12 +54,12 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
   const results: Sheet = {
     name: 'Results', headerRows: 2, widths: cols.map(([n]) => Math.max(10, Math.min(18, n.length + 2))),
     rows: [cols.map(c => c[0]), cols.map(c => c[1]),
-      ...runs.map(r => cols.map(([name, , get]) => num(get(r), name === 'tau_RC' || name === 'VCO_r2' || name === 'VCO_Ees' ? 4 : 2)))]
+      ...runs.map(r => cols.map(([name, , get]) => num(get(r), name === 'tau_RC' || name === 'VCO_r2' || name === 'VCO_Ees' || name === 'VCO_ME' ? 4 : 2)))]
   };
   const profiles: Sheet = {
     name: 'Patient profiles', headerRows: 1, widths: [32, 16, ...patients.map(() => 22)],
     rows: [['Measure', 'Unit', ...patients.map(p => p.id)],
-      ...[...PROFILE_ROWS, ...(vcoAny ? VCO_PROFILE_ROWS : [])].map(([name, unit, get]) => [name, unit, ...patients.map(p => num(get(p), name.includes('r²') ? 4 : 2))])]
+      ...[...PROFILE_ROWS, ...(vcoAny ? VCO_PROFILE_ROWS : [])].map(([name, unit, get]) => [name, unit, ...patients.map(p => num(get(p), name.includes('r²') || name.includes('efficiency') ? 4 : 2))])]
   };
   const head = ['mode', 'heart_rate', 'sample', 'time', 'aortic_pressure', 'aortic_flow', 'aortic_dPdt', ...(lvOn ? ['lv_pressure', 'lv_volume', 'lv_dPdt'] : [])];
   const units = ['', 'bpm', '', 's', 'mmHg', 'mL/s', 'mmHg/s', ...(lvOn ? ['mmHg', 'mL', 'mmHg/s'] : [])];
@@ -106,6 +109,14 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
           num(b.tEs * 1000, 1), num(b.sv, 2), num(b.lvsp, 1), num(b.dpdtMax, 0)]))
       ]
     });
+    if (o.vcoEnergetics !== false) vcoSheets.push({
+      name: 'Occlusion energetics', headerRows: 2, widths: [10, 13, 11, 11, ...ENERGETICS_COLUMNS.map(([, u]) => Math.max(10, u.length + 2))],
+      rows: [
+        ['patient', 'mode', 'heart_rate', 'beat', ...ENERGETICS_COLUMNS.map(c => c[0])],
+        ['', '', 'bpm', '0 = control', ...ENERGETICS_COLUMNS.map(c => c[1])],
+        ...vl.flatMap(({ pid, mode, hr, v }) => vcoEnergetics(v).map(e => [pid, mode, hr, e.n, ...ENERGETICS_COLUMNS.map(([, , get, d]) => num(get(e), d))]))
+      ]
+    });
     if (o.vcoLoops !== false) {
       const rest = vl.filter(x => x.mode === 'Rest');
       vcoSheets.push({
@@ -138,8 +149,9 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
       ['dP/dt', `aortic_dPdt and lv_dPdt: 5-point Savitzky–Golay first-derivative filter on the ${o.fs} Hz samples, [−2P(i−2) − P(i−1) + P(i+1) + 2P(i+2)] / (10 Δt).`],
       ...(vl.length ? [
         ['Vena caval occlusion', `Run once per patient at rest (mode "Rest": Independent, resting heart rate)${vcoEvery ? ` and again at every heart rate in ${[...new Set(runs.filter(r => r.vco).map(r => r.mode))].join(', ')} mode` : ''}. Left-atrial filling pressure falls over ${vl[0].v.beats.length - 1} beats until end-systolic pressure (Pes) has fallen by ${Number.isFinite(vl[0].v.target) ? vl[0].v.target : '—'} mmHg; heart rate, contractility and the arteries are held (no baroreflex). Same model as the Cardiac cycle tab (Methods §17).`],
-        ['Occlusion fits', 'ESPVR fitted through each loop’s maximal P/(V − V0) point (V0 iterated), with the model’s input Ees and V0 for comparison, and isochrone slopes (lines through the points every loop reaches at the same time after onset of contraction).' + (vcoEvery ? ' The same fit is repeated as VCO_ columns in the Results sheet.' : '')],
+        ['Occlusion fits', 'ESPVR fitted through each loop’s maximal P/(V − V0) point (V0 iterated), with the model’s input Ees and V0 for comparison, and isochrone slopes (lines through the points every loop reaches at the same time after onset of contraction).' + (vcoEvery ? ' The same fit is repeated as VCO_ columns in the Results sheet, with SW, PE, PVA and ME of the control beat.' : '')],
         ['Occlusion beats', 'One row per occlusion beat: end-diastolic and end-systolic points (beat 0 = last control beat).'],
+        ...(o.vcoEnergetics !== false ? [['Occlusion energetics', ENERGETICS_NOTE]] : []),
         ...(o.vcoLoops !== false ? [['Occlusion loops (rest)', `LV pressure and volume of every beat of each patient’s resting occlusion at ${o.fs} Hz, time 0 = end-diastole of the control beat: plot lv_pressure against lv_volume for the loop family.`]] : [])
       ] as Cell[][] : []),
       ['Mean values', 'Mean aortic_flow over one beat × cycle length = stroke volume; mean aortic_pressure = MAP.'],
