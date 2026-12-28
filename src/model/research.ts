@@ -19,9 +19,10 @@ import { vcoEnergetics, type VCOEnergeticsRow } from './vcoEnergetics';
 
 export const RESEARCH_AGES = [20, 40, 60, 80] as const;
 export const RESEARCH_HRS = [60, 70, 80, 90, 100, 110, 120] as const;
-/** Response modes offered (exercise excluded): Params.resp values. */
+/** Response modes offered: Params.resp values. Exercise acts only above the resting rate
+ *  (it is a response to rising intensity), so at or below it a run is flagged in `clamped`. */
 export const RESEARCH_MODES: { resp: number; label: string }[] = [
-  { resp: 0, label: 'Independent' }, { resp: 1, label: 'Pacing' }, { resp: 3, label: 'Physiologic' }
+  { resp: 0, label: 'Independent' }, { resp: 1, label: 'Pacing' }, { resp: 2, label: 'Exercise' }, { resp: 3, label: 'Physiologic' }
 ];
 
 export interface ResearchOptions {
@@ -100,7 +101,9 @@ export function* researchRuns(o: ResearchOptions): Generator<{ done: number; tot
         const e = applyDrugEffects({ ...pt.params, hr, resp }, [], 0);
         const beat = simulate(e.params);
         done++;
-        const run: ResearchRun = { patient: pt.id, sex: sex ? 'female' : 'male', age, mode, hr, beat, clamped: e.clamped };
+        const clamped = [...e.clamped];
+        if (resp === 2 && hr <= o.hrRest) clamped.push('exercise_at_or_below_resting_rate');   // no exercise response below the resting rate: equals Independent
+        const run: ResearchRun = { patient: pt.id, sex: sex ? 'female' : 'male', age, mode, hr, beat, clamped };
         if (vopt && vco!.every && (!vco!.modes || vco!.modes.includes(resp))) { run.vco = simulateVCO(e.params, vopt); done++; }
         yield { done, total, run };
       }
@@ -175,5 +178,7 @@ export const VCO_PROFILE_ROWS: [string, string, (p: ResearchPatient) => number |
   ['Stroke work SW (control beat)', 'mmHg·mL', p => ctl(p.vco, 'sw')], ['Potential energy PE (control beat)', 'mmHg·mL', p => ctl(p.vco, 'pe')],
   ['Pressure–volume area PVA (control beat)', 'mmHg·mL', p => ctl(p.vco, 'pva')], ['Mechanical efficiency SW/PVA (control beat)', '', p => ctl(p.vco, 'me')]
 ];
+
+export const EXERCISE_NOTE = 'Exercise: stroke volume rises with intensity (rest → 50 W → peak, Pandey 2020) and MAP by 0.21 % per bpm above rest (Wheatley), so SVR falls. With the ventricle, the stroke-volume rise acts through contractility (sympathetic inotropy), as pacing acts through preload. It is a response to rising intensity, so at or below the resting heart rate it does nothing and the run equals Independent (flagged in inputs_at_slider_limit).';
 
 export const PACING_NOTE = `Pacing: cardiac output × (1 + ${(RESPONSE.pacingCoPerBpm * 100).toFixed(3)} %/bpm) and MAP × (1 + ${(RESPONSE.pacingMapPerBpm * 100).toFixed(2)} %/bpm) above the resting rate (Ross 1965; Lazim 2025).`;

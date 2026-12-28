@@ -1,8 +1,9 @@
 /* Research generator: patients × modes × heart rates, and its workbook. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RESEARCH, researchSteps, RESULT_COLUMNS, bodySize, runResearch } from '../src/model/research';
+import { DEFAULT_RESEARCH, RESEARCH_MODES, researchSteps, RESULT_COLUMNS, bodySize, runResearch } from '../src/model/research';
 import { researchWorkbook } from '../src/state/researchWorkbook';
 import { writeXlsx } from '../src/state/xlsx';
+import { buildReport } from '../src/model/researchReport';
 
 const o = { ...DEFAULT_RESEARCH, ages: [20, 80], hrs: [60, 90, 120], modes: [0, 1, 3] };
 const { patients, runs } = runResearch(o);
@@ -102,5 +103,37 @@ describe('research: occlusion in chosen modes only', () => {
     const r = runResearch(o);
     expect(r.runs.filter(x => x.vco).map(x => x.mode)).toEqual(['Pacing', 'Pacing']);
     expect(r.runs.filter(x => x.mode === 'Independent').every(x => !x.vco)).toBe(true);
+  });
+});
+
+describe('research: exercise mode', () => {
+  const o = { ...DEFAULT_RESEARCH, sexes: [0], ages: [45], hrs: [70, 100], modes: [0, 2], hrRest: 70, vco: { every: true, modes: [2], dropPes: 20, beats: 8 } };
+  const r = runResearch(o);
+  const at = (mode: string, hr: number) => r.runs.find(x => x.mode === mode && x.hr === hr)!;
+  it('is offered as a mode and runs', () => {
+    expect(RESEARCH_MODES.map(m => m.label)).toEqual(['Independent', 'Pacing', 'Exercise', 'Physiologic']);
+    expect(r.runs.filter(x => x.mode === 'Exercise').length).toBe(2);
+  });
+  it('above the resting rate it raises stroke volume and lowers SVR against Independent', () => {
+    const e = at('Exercise', 100), i = at('Independent', 100);
+    expect(e.beat.m.svOut).toBeGreaterThan(i.beat.m.svOut);
+    expect(e.beat.m.svrDyn).toBeLessThan(i.beat.m.svrDyn);
+    expect(e.clamped).not.toContain('exercise_at_or_below_resting_rate');
+  });
+  it('at the resting rate it does nothing and says so', () => {
+    const e = at('Exercise', 70), i = at('Independent', 70);
+    expect(e.beat.m.svOut).toBeCloseTo(i.beat.m.svOut, 6);
+    expect(e.clamped).toContain('exercise_at_or_below_resting_rate');
+  });
+  it('the occlusion runs in Exercise and fills every energetics column', () => {
+    const v = at('Exercise', 100).vco!;
+    expect(v.espvr.r2).toBeGreaterThan(0.99);
+    const sh = researchWorkbook(r.patients, r.runs, { fs: 250, created: 't', version: 'v3', options: o, waveforms: false });
+    const en = sh.find(s => s.name === 'Occlusion energetics')!;
+    expect(en.rows.slice(2).every(row => row.every(c => c !== ''))).toBe(true);
+    expect(sh.find(s => s.name === 'README')!.rows.some(row => row[0] === 'Exercise')).toBe(true);
+    const rep = buildReport(sh);
+    expect(rep.modes).toContain('Exercise');
+    expect(rep.flags.some(f => f.includes('Exercise acts only above'))).toBe(true);
   });
 });

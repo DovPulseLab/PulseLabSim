@@ -2,7 +2,7 @@
    profiles at rest, synchronized aortic pressure/flow per patient at a fixed sampling rate,
    and a README last. Pure: takes the runs, returns sheets. */
 import { resampleBeat } from '../model/waveformExport';
-import { ID_COLUMNS, PACING_NOTE, PROFILE_ROWS, RESULT_COLUMNS, VCO_COLUMNS, VCO_PROFILE_ROWS, type ResearchOptions, type ResearchPatient, type ResearchRun } from '../model/research';
+import { EXERCISE_NOTE, ID_COLUMNS, PACING_NOTE, PROFILE_ROWS, RESULT_COLUMNS, VCO_COLUMNS, VCO_PROFILE_ROWS, type ResearchOptions, type ResearchPatient, type ResearchRun } from '../model/research';
 import type { VCOResult } from '../model/vco';
 import { ENERGETICS_COLUMNS, ENERGETICS_NOTE, vcoEnergetics } from '../model/vcoEnergetics';
 import { resampleVCO } from './vcoWorkbook';
@@ -137,10 +137,11 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
       ['Created', o.created], ['Simulator version', o.version],
       ['Heart model', lvOn ? 'Ventricle (v3): stroke volume, EF, dP/dt, LVEDP and LVESP are outputs of the elastance ventricle' : 'Fixed flow (v2): LV columns are blank'],
       ['Patients', patients.map(p => `${p.id} = ${p.label}`).join('; ')],
-      ['Heart rates', `${o2.hrs.join(', ')} bpm`], ['Modes', 'Independent, Pacing, Physiologic (see below)'],
+      ['Heart rates', `${o2.hrs.join(', ')} bpm`], ['Modes', `${[...new Set(runs.map(r => r.mode))].join(', ')} (see below)`],
       ['Resting heart rate', `${o2.hrRest} bpm: the profile values are at this rate, and the Pacing relation is anchored to it`],
       ['Independent', 'Heart rate changes alone; every other input is held. With the ventricle, stroke volume still responds to the shorter cycle.'],
       ['Pacing', `${PACING_NOTE} With the ventricle, EDV is adjusted to reach that cardiac output.`],
+      ...(runs.some(r => r.mode === 'Exercise') ? [['Exercise', EXERCISE_NOTE]] : []),
       ['Physiologic', 'The Pacing relation plus baroreflex buffering of drug effects. No drugs are given in a research run, so Physiologic equals Pacing here.'],
       ['Results sheet', 'One row per patient × mode × heart rate (long format: filter or pivot in Excel). Row 2 = units. inputs_at_slider_limit lists inputs the mode pushed to a control limit.'],
       ['Summary tables', 'The same results laid out for reading: one block per patient and mode with the patient’s resting profile, then one row per heart rate. Use the Results sheet for filtering and pivot tables.'],

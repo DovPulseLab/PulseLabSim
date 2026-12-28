@@ -107,13 +107,17 @@ export function applyResponse(params: Params, base: Params, hasDrugs = true): Re
   const mode = Math.round(params.resp);
   if (mode === 0) return null;
   const hrSet = Math.max(1, base.hr), hr0 = params.hrRest, x = hrSet - hr0;
+  // Exercise is a response to rising intensity and is defined only above the resting rate. At or below
+  // it there is no response at all: without this the ventricle branch below would still solve for the
+  // contractility that reproduces the resting stroke volume, holding SV up as the rate falls.
+  if (mode === 2 && x <= 0) return null;
   let svFactor = 1, svrFactor = 1, mapSet = NaN;
   if (mode === 1 || mode === 3) {
     const coRatio = Math.max(0.5, 1 + RESPONSE.pacingCoPerBpm * x);
     const mapRatio = Math.max(0.5, 1 + RESPONSE.pacingMapPerBpm * x);
     svFactor = coRatio * hr0 / hrSet;
     svrFactor = mapRatio / coRatio;
-  } else if (mode === 2 && x > 0) {
+  } else if (mode === 2) {
     svFactor = exerciseSvFactor(x);
     const mapRatio = 1 + exerciseMapSlope * x;
     svrFactor = mapRatio / (svFactor * hrSet / hr0);

@@ -154,7 +154,7 @@ export function reportHtml(r: ResearchReport, source: string): string {
   }
 
   // 6 · notes
-  const NOTE_KEYS = ['Independent', 'Pacing', 'Physiologic', 'Waveform sheets', 'dP/dt', 'Vena caval occlusion', 'Occlusion energetics'];
+  const NOTE_KEYS = ['Independent', 'Pacing', 'Exercise', 'Physiologic', 'Waveform sheets', 'dP/dt', 'Vena caval occlusion', 'Occlusion energetics'];
   const notes = NOTE_KEYS.filter(k => m[k]).map(k => `<tr><th>${esc(k)}</th><td>${esc(m[k])}</td></tr>`).join('');
   add('Notes', `<h2>Notes and definitions</h2><table class="rp-kvt rp-notes">${notes}
     <tr><th>Change per 10 bpm</th><td>Least-squares slope of the measure against heart rate across all heart rates run, multiplied by 10. r² shows how close to a straight line the change is.</td></tr>
