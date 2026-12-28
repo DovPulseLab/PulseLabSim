@@ -101,7 +101,7 @@ export function* researchRuns(o: ResearchOptions): Generator<{ done: number; tot
         const e = applyDrugEffects({ ...pt.params, hr, resp }, [], 0);
         const beat = simulate(e.params);
         done++;
-        const clamped = [...e.clamped];
+        const clamped: string[] = [...e.clamped];
         if (resp === 2 && hr <= o.hrRest) clamped.push('exercise_at_or_below_resting_rate');   // no exercise response below the resting rate: equals Independent
         const run: ResearchRun = { patient: pt.id, sex: sex ? 'female' : 'male', age, mode, hr, beat, clamped };
         if (vopt && vco!.every && (!vco!.modes || vco!.modes.includes(resp))) { run.vco = simulateVCO(e.params, vopt); done++; }
