@@ -53,3 +53,22 @@ describe('Wilkinson 2000 pacing benchmark', () => {
     expect(w.map(c => c.verdict)).toEqual(['pass', 'pass', 'fail', 'fail', 'near', 'fail', 'fail', 'near']);
   });
 });
+
+describe('exercise below the resting rate', () => {
+  const p = { ...DEFAULTS, heart: 1, hrRest: 70 };
+  it('does nothing at or below the resting rate, with the ventricle or fixed flow', () => {
+    for (const heart of [0, 1]) for (const hr of [55, 70]) {
+      const ex = applyDrugEffects({ ...p, heart, hr, resp: 2 }, [], 0);
+      const ind = applyDrugEffects({ ...p, heart, hr, resp: 0 }, [], 0);
+      expect(ex.response).toBe(null);
+      expect(ex.params.sv).toBeCloseTo(ind.params.sv, 9);
+      expect(ex.params.ees).toBeCloseTo(ind.params.ees, 9);
+      expect(ex.params.radius).toBeCloseTo(ind.params.radius, 9);
+    }
+  });
+  it('still responds above it', () => {
+    const ex = applyDrugEffects({ ...p, hr: 100, resp: 2 }, [], 0);
+    expect(ex.response).not.toBe(null);
+    expect(ex.params.ees).toBeGreaterThan(p.ees);
+  });
+});

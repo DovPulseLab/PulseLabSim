@@ -226,9 +226,15 @@ function flags(r: ResearchReport): string[] {
   const map = at('MAP', v => v < 65 || v > 110); if (map.length) out.push(`MAP outside 65–110 mmHg: ${list(map)}.`);
   const lim = r.rows.filter(x => typeof x.inputs_at_slider_limit === 'string' && x.inputs_at_slider_limit !== '');
   if (lim.length) {
-    const NAMES: Record<string, string> = { gamma: 'the reflection coefficient Γ', radius: 'arteriolar radius', pwvAo: 'aortic PWV', pwvM: 'muscular-artery PWV', sv: 'stroke volume', hr: 'heart rate', ejDur: 'ejection duration', preload: 'preload', ees: 'contractility (Ees)' };
+    const NAMES: Record<string, string> = { exercise_at_or_below_resting_rate: 'the exercise response (it acts only above the resting heart rate, so these runs equal Independent)', gamma: 'the reflection coefficient Γ', radius: 'arteriolar radius', pwvAo: 'aortic PWV', pwvM: 'muscular-artery PWV', sv: 'stroke volume', hr: 'heart rate', ejDur: 'ejection duration', preload: 'preload', ees: 'contractility (Ees)' };
     const what = [...new Set(lim.flatMap(x => String(x.inputs_at_slider_limit).split(/[\s,;]+/).filter(Boolean)))].map(k => NAMES[k] ?? k).join(', ');
-    out.push(`The response mode pushed ${what || 'an input'} to its slider limit, so the mode's rule could not be followed fully: ${list(lim)}.`);
+    const ex = lim.filter(x => String(x.inputs_at_slider_limit).includes('exercise_at_or_below_resting_rate'));
+    const rest = lim.filter(x => !ex.includes(x));
+    if (ex.length) out.push(`Exercise acts only above the resting heart rate, so these runs are identical to Independent: ${list(ex)}.`);
+    if (rest.length) {
+      const what2 = [...new Set(rest.flatMap(x => String(x.inputs_at_slider_limit).split(/[\s,;]+/).filter(k => k && k !== 'exercise_at_or_below_resting_rate')))].map(k => NAMES[k] ?? k).join(', ');
+      out.push(`The response mode pushed ${what2 || 'an input'} to its slider limit, so the mode's rule could not be followed fully: ${list(rest)}.`);
+    }
   }
   for (const t of r.trends.filter(t => t.key === 'EF')) {
     const big = t.per.filter(p => p.lo - p.hi > 10); if (!big.length) continue;
