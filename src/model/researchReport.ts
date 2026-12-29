@@ -183,6 +183,7 @@ function findings(r: ResearchReport): string[] {
     for (const [sex, ps] of bySex) {
       if (ps.length < 2) continue;
       const a = ps[0], b = ps[ps.length - 1];
+      if (a.age === b.age) continue;   // these differ by something other than age (a PWV sweep)
       const parts = [['central_PP', 'central PP', 0, ' mmHg'], ['AIx', 'AIx', 0, ' %'], ['central_SBP', 'central SBP', 0, ' mmHg']].flatMap(([k, l, dp, u]) => {
         const x = valAt(r, a.id, mode, hrRef, k as string), y = valAt(r, b.id, mode, hrRef, k as string);
         return isNum(x) && isNum(y) ? [`${l} ${fmt(x, dp as number)} → ${fmt(y, dp as number)}${u}`] : [];
@@ -192,6 +193,24 @@ function findings(r: ResearchReport): string[] {
       if (parts.length) out.push(`**Age effect** (${sex === 'female' ? 'women' : 'men'}, ${a.age} → ${b.age} y, at ${hrRef} bpm): ${parts.join('; ')}.`);
     }
   }
+  // aortic PWV sweep: what stiffness alone did, at the heart rate nearest the resting rate
+  const pwvOf = (id: string) => { const v = r.rows.find(x => x.patient === id)?.aortic_PWV_input; return isNum(v) ? v : NaN; };
+  const levels = [...new Set(r.patients.map(p => pwvOf(p.id)).filter(Number.isFinite))].sort((a, b) => a - b);
+  if (levels.length > 1) {
+    const rest = Number(r.meta['Resting heart rate']?.match(/\d+/)?.[0]) || r.hrs[Math.floor(r.hrs.length / 2)];
+    const hrRef = r.hrs.reduce((a, b) => (Math.abs(b - rest) < Math.abs(a - rest) ? b : a));
+    const byAge = new Map<string, ReportPatient[]>();
+    for (const p of r.patients) if (Number.isFinite(pwvOf(p.id))) { const k = `${p.sex}|${p.age}`; byAge.set(k, [...(byAge.get(k) ?? []), p]); }
+    for (const [, ps] of byAge) {
+      if (ps.length < 2) continue;
+      const srt = [...ps].sort((a, b) => pwvOf(a.id) - pwvOf(b.id)), a = srt[0], b = srt[srt.length - 1];
+      const parts = ([['central_SBP', 'central SBP', 0, ' mmHg'], ['central_PP', 'central PP', 0, ' mmHg'], ['AIx', 'AIx', 0, ' %'],
+        ['augmentation_pressure_AP', 'augmentation pressure', 1, ' mmHg'], ['VCO_PVA', 'PVA', 0, ' mmHg·mL']] as [string, string, number, string][])
+        .flatMap(([k, l, dp, u]) => { const x = valAt(r, a.id, mode, hrRef, k), y = valAt(r, b.id, mode, hrRef, k); return isNum(x) && isNum(y) ? [`${l} ${fmt(x, dp)} → ${fmt(y, dp)}${u}`] : []; });
+      if (parts.length) out.push(`**Aortic stiffness** (${a.sex === 'female' ? 'woman' : 'man'} aged ${a.age}, intrinsic PWV ${fmt(pwvOf(a.id), 1)} → ${fmt(pwvOf(b.id), 1)} m/s at ${hrRef} bpm, every other input held): ${parts.join('; ')}.`);
+    }
+  }
+
   // literature context for the AIx–heart rate relation
   const ai = trend(r, 'AIx', mode);
   if (ai && mode === 'Pacing') {
@@ -246,7 +265,7 @@ function flags(r: ResearchReport): string[] {
     for (const sex of new Set(efs.map(x => x.p.sex))) {
       const s = efs.filter(x => x.p.sex === sex); if (s.length < 2) continue;
       const a = s[0], b = s[s.length - 1];
-      if ((b.v as number) - (a.v as number) > 5) out.push(`EF rises with age (${a.p.id} ${fmt(a.v as number, 0)} % → ${b.p.id} ${fmt(b.v as number, 0)} % at ${r.hrs[0]} bpm); in population data EF changes little with age.`);
+      if (a.p.age !== b.p.age && (b.v as number) - (a.v as number) > 5) out.push(`EF rises with age (${a.p.id} ${fmt(a.v as number, 0)} % → ${b.p.id} ${fmt(b.v as number, 0)} % at ${r.hrs[0]} bpm); in population data EF changes little with age.`);
     }
   }
   return out;

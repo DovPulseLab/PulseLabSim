@@ -1,6 +1,6 @@
 /* Research generator: patients × modes × heart rates, and its workbook. */
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_RESEARCH, RESEARCH_MODES, researchSteps, RESULT_COLUMNS, bodySize, runResearch } from '../src/model/research';
+import { DEFAULT_RESEARCH, RESEARCH_MODES, researchPatient, researchSteps, RESULT_COLUMNS, bodySize, runResearch } from '../src/model/research';
 import { researchWorkbook } from '../src/state/researchWorkbook';
 import { writeXlsx } from '../src/state/xlsx';
 import { buildReport } from '../src/model/researchReport';
@@ -135,5 +135,64 @@ describe('research: exercise mode', () => {
     const rep = buildReport(sh);
     expect(rep.modes).toContain('Exercise');
     expect(rep.flags.some(f => f.includes('Exercise acts only above'))).toBe(true);
+  });
+});
+
+describe('research: aortic PWV sweep', () => {
+  const o = { ...DEFAULT_RESEARCH, sexes: [0], ages: [45], hrs: [70, 90], modes: [1], pwvs: [5, 8, 11], hrRest: 70,
+    vco: { every: true, modes: [1], dropPes: 20, beats: 8 } };
+  const r = runResearch(o);
+  const pid = (p: number) => `M45-PWV${p}`;
+
+  it('makes one patient per level, with that PWV and nothing else changed', () => {
+    expect(r.patients.map(p => p.id)).toEqual([pid(5), pid(8), pid(11)]);
+    const base = researchPatient(0, 45, 1, 70);
+    for (const [i, lvl] of [5, 8, 11].entries()) {
+      const p = r.patients[i];
+      expect(p.params.cAo).toBeCloseTo(lvl, 9);
+      expect(p.pwv).toBeCloseTo(lvl, 9);
+      for (const k of ['sv', 'radius', 'diam', 'ees', 'gamma', 'height', 'weight', 'age'] as const) expect(p.params[k]).toBeCloseTo(base.params[k], 9);
+      expect(p.note).toContain('intrinsic aortic PWV set to');
+      expect(p.label).toContain(`${lvl} m/s`);
+    }
+  });
+  it('a stiffer aorta widens central pulse pressure and raises PWV in the results', () => {
+    const at = (p: number) => r.runs.find(x => x.patient === pid(p) && x.hr === 70)!;
+    expect(at(11).beat.m.PP).toBeGreaterThan(at(5).beat.m.PP);
+    expect(at(11).beat.m.cAoOp).toBeGreaterThan(at(5).beat.m.cAoOp);
+    expect(at(8).pwv).toBe(8);
+  });
+  it('counts the steps it yields', () => {
+    expect(researchSteps(o)).toBe(3 * (1 + 1 * 2) + 3 * 1 * 2);
+    expect(r.runs.length).toBe(3 * 1 * 2);
+  });
+  it('keeps every level separate in the workbook and the report', () => {
+    const sh = researchWorkbook(r.patients, r.runs, { fs: 250, created: 't', version: 'v3', options: o, waveforms: false });
+    const res = sh[0], head = res.rows[0] as string[];
+    const ip = head.indexOf('aortic_PWV_input'), io = head.indexOf('aortic_PWV_operating');
+    expect(ip).toBeGreaterThan(-1);
+    const nums = (v: unknown[]) => [...new Set(v as number[])].sort((a, b) => a - b);
+    expect(nums(res.rows.slice(2).map(x => x[ip]))).toEqual([5, 8, 11]);
+    // the operating value tracks the input, above or below it as the patient's MAP sits above or below
+    // the 93 mmHg reference, and it also moves with heart rate, so it is a value per row, not per level
+    expect(res.rows.slice(2).every(x => Math.abs((x[io] as number) / (x[ip] as number) - 1) < 0.25)).toBe(true);
+    expect(nums(res.rows.slice(2).filter(x => x[head.indexOf('heart_rate')] === 70).map(x => x[io]))).toHaveLength(3);
+    for (const name of ['Occlusion energetics', 'Occlusion fits', 'Occlusion beats']) {
+      const s = sh.find(x => x.name === name)!;
+      expect(s.rows[0][1]).toBe('aortic_PWV');
+      expect(s.rows.slice(2).every(x => x.every(c => c !== ''))).toBe(true);
+      expect([...new Set(s.rows.slice(2).map(x => x[1] as number))].sort((a, b) => a - b)).toEqual([5, 8, 11]);
+    }
+    expect(sh.find(x => x.name === 'README')!.rows.some(x => x[0] === 'Aortic PWV')).toBe(true);
+    const rep = buildReport(sh);
+    expect(rep.patients.map(p => p.id)).toEqual([pid(5), pid(8), pid(11)]);
+    expect(rep.trends.filter(t => t.key === 'central_PP')[0].per.length).toBe(3);
+    expect(rep.findings.some(f => f.includes('**Aortic stiffness**'))).toBe(true);
+    expect(rep.findings.some(f => f.includes('**Age effect**'))).toBe(false);
+  });
+  it('without pwvs nothing changes', () => {
+    const plain = runResearch({ ...o, pwvs: undefined });
+    expect(plain.patients.map(p => p.id)).toEqual(['M45']);
+    expect(plain.patients[0].pwv).toBeCloseTo(researchPatient(0, 45, 1, 70).params.cAo, 9);
   });
 });
