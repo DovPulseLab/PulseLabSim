@@ -30,6 +30,9 @@ export interface ResearchOptions {
   ages: readonly number[];
   hrs: readonly number[];
   modes: readonly number[]; // resp values
+  /** intrinsic aortic PWV levels (m/s) to run each patient at, each giving a patient of its own;
+   *  absent or empty = the calibrated PWV for that patient's age */
+  pwvs?: readonly number[];
   heart: number;            // 1 = Ventricle (v3), 0 = fixed flow (v2)
   hrRest: number;           // bpm, the resting rate the response modes are anchored to
   /** vena caval occlusion (Ventricle v3 only): always once per patient at rest; `every` adds one per run */
@@ -52,10 +55,12 @@ export interface ResearchPatient {
   params: Params;           // calibrated inputs, resting HR
   rest: BeatResult;         // resting beat (Independent, HR = hrRest)
   note: string;             // provenance of the inputs
+  pwv: number;              // intrinsic aortic PWV used (m/s): the calibrated value, or the swept one
   vco?: VCOResult;          // occlusion at rest (Independent, resting HR)
 }
 export interface ResearchRun {
   patient: string; sex: string; age: number; mode: string; hr: number;
+  pwv: number;              // intrinsic aortic PWV of this run (m/s)
   beat: BeatResult;
   clamped: string[];        // inputs held at a slider limit by the response mode
   vco?: VCOResult;          // occlusion at this mode and heart rate (when vco.every)
@@ -67,22 +72,37 @@ export function bodySize(sex: number, age: number): { height: number; weight: nu
   return { height: interp(ps.map(p => [p.age, p.height] as const), age), weight: interp(ps.map(p => [p.age, p.weight] as const), age) };
 }
 
-export function researchPatient(sex: number, age: number, heart: number, hrRest: number): ResearchPatient {
+/** One patient. `pwv` (m/s), when given, replaces the calibrated intrinsic aortic PWV and nothing
+ *  else, so stiffness varies with the rest of the patient held at their age-appropriate values;
+ *  the patient then gets an id and label of its own. */
+export function researchPatient(sex: number, age: number, heart: number, hrRest: number, pwv?: number): ResearchPatient {
   const size = bodySize(sex, age);
   const params = applyCalibration({ ...DEFAULTS, sex, age, ...size, heart, hrRest, hr: hrRest, resp: 0 });
+  const calibrated = params.cAo;
+  if (pwv != null) params.cAo = pwv;
   const ext = extrapolatedAt(age);
   const note = [
     ext.length ? `outside the reference data for ${ext.join(', ')}: those inputs are held at the nearest age with data` : '',
-    'height and weight interpolated between the healthy study profiles'
+    'height and weight interpolated between the healthy study profiles',
+    pwv != null ? `intrinsic aortic PWV set to ${pwv} m/s in place of the calibrated ${calibrated.toFixed(1)} m/s for this age; every other input is the calibrated one` : ''
   ].filter(Boolean).join('; ');
-  return { id: `${sex ? 'F' : 'M'}${age}`, label: `Healthy ${sex ? 'woman' : 'man'} (${age} y)`, params, rest: simulate(params), note };
+  const tag = pwv != null ? `-PWV${pwv}` : '';
+  return {
+    id: `${sex ? 'F' : 'M'}${age}${tag}`,
+    label: `Healthy ${sex ? 'woman' : 'man'} (${age} y)${pwv != null ? `, aortic PWV ${pwv} m/s` : ''}`,
+    params, rest: simulate(params), note, pwv: params.cAo
+  };
 }
+
+/** The PWV levels a run covers: the chosen ones, or one unswept patient per sex and age. */
+export const pwvLevels = (o: ResearchOptions): (number | undefined)[] => (o.pwvs?.length ? [...o.pwvs] : [undefined]);
 
 /** Number of steps researchRuns() yields progress for (runs plus occlusions). */
 export function researchSteps(o: ResearchOptions): number {
-  const runs = o.sexes.length * o.ages.length * o.modes.length * o.hrs.length;
+  const pts = o.sexes.length * o.ages.length * pwvLevels(o).length;
+  const runs = pts * o.modes.length * o.hrs.length;
   const vm = o.vco?.every ? o.modes.filter(m => !o.vco!.modes || o.vco!.modes.includes(m)).length : 0;
-  const v = o.vco && o.heart === 1 ? o.sexes.length * o.ages.length * (1 + vm * o.hrs.length) : 0;
+  const v = o.vco && o.heart === 1 ? pts * (1 + vm * o.hrs.length) : 0;
   return runs + v;
 }
 
@@ -91,8 +111,8 @@ export function* researchRuns(o: ResearchOptions): Generator<{ done: number; tot
   const total = researchSteps(o), vco = o.heart === 1 ? o.vco : undefined;
   const vopt = vco ? { dropPes: vco.dropPes, beats: vco.beats } : undefined;
   let done = 0;
-  for (const sex of o.sexes) for (const age of o.ages) {
-    const pt = researchPatient(sex, age, o.heart, o.hrRest);
+  for (const sex of o.sexes) for (const age of o.ages) for (const pwv of pwvLevels(o)) {
+    const pt = researchPatient(sex, age, o.heart, o.hrRest, pwv);
     if (vopt) { pt.vco = simulateVCO(pt.params, vopt); done++; }
     yield { done, total, patient: pt };
     for (const resp of o.modes) {
@@ -103,7 +123,7 @@ export function* researchRuns(o: ResearchOptions): Generator<{ done: number; tot
         done++;
         const clamped: string[] = [...e.clamped];
         if (resp === 2 && hr <= o.hrRest) clamped.push('exercise_at_or_below_resting_rate');   // no exercise response below the resting rate: equals Independent
-        const run: ResearchRun = { patient: pt.id, sex: sex ? 'female' : 'male', age, mode, hr, beat, clamped };
+        const run: ResearchRun = { patient: pt.id, sex: sex ? 'female' : 'male', age, mode, hr, pwv: pt.pwv, beat, clamped };
         if (vopt && vco!.every && (!vco!.modes || vco!.modes.includes(resp))) { run.vco = simulateVCO(e.params, vopt); done++; }
         yield { done, total, run };
       }
@@ -121,6 +141,7 @@ export function runResearch(o: ResearchOptions = DEFAULT_RESEARCH): { patients: 
 /** Columns of the results sheet: header, unit, value. */
 export const RESULT_COLUMNS: [string, string, (r: ResearchRun) => number | string][] = [
   ['patient', '', r => r.patient], ['sex', '', r => r.sex], ['age', 'y', r => r.age], ['mode', '', r => r.mode], ['heart_rate', 'bpm', r => r.hr],
+  ['aortic_PWV_input', 'm/s', r => r.pwv], ['aortic_PWV_operating', 'm/s', r => r.beat.m.cAoOp],
   ['cuff_SBP', 'mmHg', r => r.beat.m.bSBP], ['cuff_DBP', 'mmHg', r => r.beat.m.bDBP],
   ['central_SBP', 'mmHg', r => r.beat.m.Ps], ['central_DBP', 'mmHg', r => r.beat.m.Pd],
   ['central_PP', 'mmHg', r => r.beat.m.PP], ['augmentation_pressure_AP', 'mmHg', r => r.beat.m.AP],
@@ -150,7 +171,8 @@ export const OUTPUT_LABELS: Record<string, string> = {
   cuff_SBP: 'Cuff SBP', cuff_DBP: 'Cuff DBP', central_SBP: 'Central SBP', central_DBP: 'Central DBP', central_PP: 'Central PP',
   augmentation_pressure_AP: 'Augmentation pressure (AP)', AIx: 'AIx (%)', tau_RC: 'τ = R·C (s)', ejection_duration: 'Ejection duration',
   EF: 'EF', LV_dPdt_max: 'LV dP/dt max', LVEDP: 'LVEDP', LVESP: 'LVESP', MAP: 'MAP', stroke_volume: 'Stroke volume',
-  cardiac_output: 'Cardiac output', SVR: 'SVR', EDV: 'EDV', ESV: 'ESV', inputs_at_slider_limit: 'Inputs held at a slider limit'
+  cardiac_output: 'Cardiac output', SVR: 'SVR', EDV: 'EDV', ESV: 'ESV',
+  aortic_PWV_input: 'Aortic PWV (input)', aortic_PWV_operating: 'Aortic PWV (operating)', inputs_at_slider_limit: 'Inputs held at a slider limit'
 };
 
 /** Columns of the patient-profile sheet (resting, Independent, HR = hrRest). */

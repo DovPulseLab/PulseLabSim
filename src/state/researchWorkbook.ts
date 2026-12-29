@@ -37,11 +37,11 @@ function waveRows(run: ResearchRun, fs: number): Cell[][] {
 }
 
 /** Occlusion runs in sheet order: each patient's resting run, then its per-run occlusions. */
-function vcoList(patients: ResearchPatient[], runs: ResearchRun[]): { pid: string; mode: string; hr: number | string; v: VCOResult }[] {
-  const out: { pid: string; mode: string; hr: number | string; v: VCOResult }[] = [];
+function vcoList(patients: ResearchPatient[], runs: ResearchRun[]): { pid: string; pwv: number; mode: string; hr: number | string; v: VCOResult }[] {
+  const out: { pid: string; pwv: number; mode: string; hr: number | string; v: VCOResult }[] = [];
   for (const p of patients) {
-    if (p.vco) out.push({ pid: p.id, mode: 'Rest', hr: p.params.hrRest, v: p.vco });
-    for (const r of runs) if (r.patient === p.id && r.vco) out.push({ pid: p.id, mode: r.mode, hr: r.hr, v: r.vco });
+    if (p.vco) out.push({ pid: p.id, pwv: p.pwv, mode: 'Rest', hr: p.params.hrRest, v: p.vco });
+    for (const r of runs) if (r.patient === p.id && r.vco) out.push({ pid: p.id, pwv: p.pwv, mode: r.mode, hr: r.hr, v: r.vco });
   }
   return out;
 }
@@ -93,28 +93,28 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
   if (vl.length) {
     const iso = vl[0].v.isochrones.map(i => Math.round(i.t * 1000));
     vcoSheets.push({
-      name: 'Occlusion fits', headerRows: 2, widths: [10, 13, 11, 11, 10, 10, 12, 12, 12, 12, 12, ...iso.map(() => 12)],
+      name: 'Occlusion fits', headerRows: 2, widths: [10, 11, 13, 11, 11, 10, 10, 12, 12, 12, 12, 12, ...iso.map(() => 12)],
       rows: [
-        ['patient', 'mode', 'heart_rate', 'Ees_fitted', 'V0_fitted', 'r2', 'Ees_input', 'V0_input', 'Pes_fall', 'filling_before', 'filling_fall', ...iso.map(t => `isochrone_${t}ms`)],
-        ['', '', 'bpm', 'mmHg/mL', 'mL', '', 'mmHg/mL', 'mL', 'mmHg', 'mmHg', 'mmHg', ...iso.map(() => 'mmHg/mL')],
-        ...vl.map(({ pid, mode, hr, v }) => [pid, mode, hr, num(v.espvr.slope, 4), num(v.espvr.v0, 2), num(v.espvr.r2, 5), num(v.eesModel, 4), num(v.v0Model, 2),
+        ['patient', 'aortic_PWV', 'mode', 'heart_rate', 'Ees_fitted', 'V0_fitted', 'r2', 'Ees_input', 'V0_input', 'Pes_fall', 'filling_before', 'filling_fall', ...iso.map(t => `isochrone_${t}ms`)],
+        ['', 'm/s', '', 'bpm', 'mmHg/mL', 'mL', '', 'mmHg/mL', 'mL', 'mmHg', 'mmHg', 'mmHg', ...iso.map(() => 'mmHg/mL')],
+        ...vl.map(({ pid, pwv, mode, hr, v }) => [pid, num(pwv, 2), mode, hr, num(v.espvr.slope, 4), num(v.espvr.v0, 2), num(v.espvr.r2, 5), num(v.eesModel, 4), num(v.v0Model, 2),
           num(v.dropPes, 2), num(v.pla0, 2), num(v.dPla, 2), ...v.isochrones.map(i => num(i.slope, 4))])
       ]
     }, {
-      name: 'Occlusion beats', headerRows: 2, widths: [10, 13, 11, 7, 11, 10, 10, 10, 10, 11, 10, 10, 12],
+      name: 'Occlusion beats', headerRows: 2, widths: [10, 11, 13, 11, 7, 11, 10, 10, 10, 10, 11, 10, 10, 12],
       rows: [
-        ['patient', 'mode', 'heart_rate', 'beat', 'LA_pressure', 'EDV', 'EDP', 'ESV', 'Pes', 't_Pes', 'SV', 'LV_peak', 'dPdt_max'],
-        ['', '', 'bpm', '0 = control', 'mmHg', 'mL', 'mmHg', 'mL', 'mmHg', 'ms from onset', 'mL', 'mmHg', 'mmHg/s'],
-        ...vl.flatMap(({ pid, mode, hr, v }) => v.beats.map(b => [pid, mode, hr, b.n, num(b.pla, 2), num(b.edv, 2), num(b.edp, 2), num(b.esv, 2), num(b.esp, 2),
+        ['patient', 'aortic_PWV', 'mode', 'heart_rate', 'beat', 'LA_pressure', 'EDV', 'EDP', 'ESV', 'Pes', 't_Pes', 'SV', 'LV_peak', 'dPdt_max'],
+        ['', 'm/s', '', 'bpm', '0 = control', 'mmHg', 'mL', 'mmHg', 'mL', 'mmHg', 'ms from onset', 'mL', 'mmHg', 'mmHg/s'],
+        ...vl.flatMap(({ pid, pwv, mode, hr, v }) => v.beats.map(b => [pid, num(pwv, 2), mode, hr, b.n, num(b.pla, 2), num(b.edv, 2), num(b.edp, 2), num(b.esv, 2), num(b.esp, 2),
           num(b.tEs * 1000, 1), num(b.sv, 2), num(b.lvsp, 1), num(b.dpdtMax, 0)]))
       ]
     });
     if (o.vcoEnergetics !== false) vcoSheets.push({
-      name: 'Occlusion energetics', headerRows: 2, widths: [10, 13, 11, 11, ...ENERGETICS_COLUMNS.map(([, u]) => Math.max(10, u.length + 2))],
+      name: 'Occlusion energetics', headerRows: 2, widths: [10, 11, 13, 11, 11, ...ENERGETICS_COLUMNS.map(([, u]) => Math.max(10, u.length + 2))],
       rows: [
-        ['patient', 'mode', 'heart_rate', 'beat', ...ENERGETICS_COLUMNS.map(c => c[0])],
-        ['', '', 'bpm', '0 = control', ...ENERGETICS_COLUMNS.map(c => c[1])],
-        ...vl.flatMap(({ pid, mode, hr, v }) => vcoEnergetics(v).map(e => [pid, mode, hr, e.n, ...ENERGETICS_COLUMNS.map(([, , get, d]) => num(get(e), d))]))
+        ['patient', 'aortic_PWV', 'mode', 'heart_rate', 'beat', ...ENERGETICS_COLUMNS.map(c => c[0])],
+        ['', 'm/s', '', 'bpm', '0 = control', ...ENERGETICS_COLUMNS.map(c => c[1])],
+        ...vl.flatMap(({ pid, pwv, mode, hr, v }) => vcoEnergetics(v).map(e => [pid, num(pwv, 2), mode, hr, e.n, ...ENERGETICS_COLUMNS.map(([, , get, d]) => num(get(e), d))]))
       ]
     });
     if (o.vcoLoops !== false) {
@@ -137,7 +137,8 @@ export function researchWorkbook(patients: ResearchPatient[], runs: ResearchRun[
       ['Created', o.created], ['Simulator version', o.version],
       ['Heart model', lvOn ? 'Ventricle (v3): stroke volume, EF, dP/dt, LVEDP and LVESP are outputs of the elastance ventricle' : 'Fixed flow (v2): LV columns are blank'],
       ['Patients', patients.map(p => `${p.id} = ${p.label}`).join('; ')],
-      ['Heart rates', `${o2.hrs.join(', ')} bpm`], ['Modes', `${[...new Set(runs.map(r => r.mode))].join(', ')} (see below)`],
+      ['Heart rates', `${o2.hrs.join(', ')} bpm`],
+      ...(o2.pwvs?.length ? [['Aortic PWV', `${o2.pwvs.join(', ')} m/s (intrinsic, at a reference MAP of 93 mmHg). Each level is a patient of its own: it replaces the calibrated PWV for that age and nothing else, so stiffness varies with every other input held. aortic_PWV_operating in the Results sheet is higher, because the operating value rises with the patient\u2019s own MAP.`]] : []), ['Modes', `${[...new Set(runs.map(r => r.mode))].join(', ')} (see below)`],
       ['Resting heart rate', `${o2.hrRest} bpm: the profile values are at this rate, and the Pacing relation is anchored to it`],
       ['Independent', 'Heart rate changes alone; every other input is held. With the ventricle, stroke volume still responds to the shorter cycle.'],
       ['Pacing', `${PACING_NOTE} With the ventricle, EDV is adjusted to reach that cardiac output.`],

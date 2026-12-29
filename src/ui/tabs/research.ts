@@ -25,6 +25,9 @@ export function buildResearch(_ctx: Ctx): void {
       <label>Sex</label><div id="rsSexes"><label class="chk"><input type="checkbox" value="0" checked> Men</label><label class="chk"><input type="checkbox" value="1"> Women</label> <span class="muted">(both = each age for each sex)</span></div>
       <label>Ages (y)</label><div id="rsAges">${RESEARCH_AGES.map((a, i) => `<label class="chk"><input type="checkbox" data-slot="${i}" checked> <input type="number" class="rs-age" data-slot="${i}" value="${a}" min="18" max="90" step="1" aria-label="Age ${i + 1}"></label>`).join('')}<span class="muted">up to four; untick to leave one out</span></div>
       <label>Heart rates (bpm)</label><div>from <input type="number" id="rsHr0" value="60" min="40" max="180" step="5"> to <input type="number" id="rsHr1" value="120" min="40" max="180" step="5"> every <input type="number" id="rsHrStep" value="10" min="1" max="50" step="1"></div>
+      <label>Aortic PWV (m/s)</label><div id="rsPwv"><label class="chk"><input type="checkbox" id="rsPwvOn"> sweep stiffness instead of each patient’s calibrated value</label>
+        from <input type="number" id="rsPwv0" value="5" min="4" max="16" step="0.5"> to <input type="number" id="rsPwv1" value="10" min="4" max="16" step="0.5"> every <input type="number" id="rsPwvStep" value="1" min="0.1" max="6" step="0.1">
+        <span class="muted" id="rsPwvEst">each level becomes a patient of its own</span></div>
       <label>Modes</label><div id="rsModes">${RESEARCH_MODES.map(m => `<label class="chk"><input type="checkbox" value="${m.resp}" checked> ${m.label}</label>`).join('')}</div>
       <label>Heart model</label>${seg('rsHeart', [['1', 'Ventricle (v3)'], ['0', 'Fixed flow (v2)']], '1')}
       <label>Resting heart rate</label><div><input type="number" id="rsRest" value="70" min="40" max="120" step="1"> bpm <span class="muted">(profile values are at this rate; Pacing is anchored to it)</span></div>
@@ -46,7 +49,7 @@ export function buildResearch(_ctx: Ctx): void {
       <button class="btn" id="rsReport">View report</button>
       <button class="btn" id="rsPdf">Save report as PDF</button></div>
     <div class="rs-bar" id="rsBar" hidden><div id="rsBarFill"></div></div>
-    <p class="fine">Caval occlusion needs the Ventricle (v3) heart model. It lowers left-atrial filling pressure over the chosen beats until end-systolic pressure has fallen by the chosen amount, with heart rate, contractility and arteries held, and fits the ESPVR (sheets <b>Occlusion fits</b>, <b>Occlusion beats</b> and, if ticked, <b>Occlusion energetics</b> and <b>Occlusion loops</b>; same model as the Cardiac cycle tab). Waveform dP/dt uses a 5-point Savitzky–Golay filter. Exercise raises stroke volume with intensity and lowers SVR; it is defined only above the resting heart rate, so at or below it a run equals Independent and is flagged in the Results sheet. Physiologic adds only baroreflex buffering of drug effects to the Pacing relation, so with no drugs it gives the same numbers as Pacing. EF, dP/dt max, LVEDP and LVESP need the Ventricle (v3) heart model; with Fixed flow those columns are blank. Ages below 25 y use the 25-year-old reference data. Higher sampling rates make larger files (1000 Hz ≈ 4 × the size of 250 Hz). Educational model output, not patient data.</p>
+    <p class="fine">Caval occlusion needs the Ventricle (v3) heart model. Sweeping aortic PWV replaces the calibrated stiffness for that age and nothing else, and each level becomes a patient of its own (id M45-PWV6, and so on), so every sheet, trend and occlusion is kept separate by level. It lowers left-atrial filling pressure over the chosen beats until end-systolic pressure has fallen by the chosen amount, with heart rate, contractility and arteries held, and fits the ESPVR (sheets <b>Occlusion fits</b>, <b>Occlusion beats</b> and, if ticked, <b>Occlusion energetics</b> and <b>Occlusion loops</b>; same model as the Cardiac cycle tab). Waveform dP/dt uses a 5-point Savitzky–Golay filter. Exercise raises stroke volume with intensity and lowers SVR; it is defined only above the resting heart rate, so at or below it a run equals Independent and is flagged in the Results sheet. Physiologic adds only baroreflex buffering of drug effects to the Pacing relation, so with no drugs it gives the same numbers as Pacing. EF, dP/dt max, LVEDP and LVESP need the Ventricle (v3) heart model; with Fixed flow those columns are blank. Ages below 25 y use the 25-year-old reference data. Higher sampling rates make larger files (1000 Hz ≈ 4 × the size of 250 Hz). Educational model output, not patient data.</p>
     <div id="rsSummary"></div>
   </div>
   <div class="card">
@@ -90,17 +93,34 @@ export function readResearchOptions(): ResearchOptions | string {
   if (rest < 40 || rest > 120) return 'resting heart rate must be 40–120 bpm';
   const hrs: number[] = []; for (let h = h0; h <= h1 + 1e-9; h += st) hrs.push(Math.round(h * 10) / 10);
   if (hrs.length > 40) return 'at most 40 heart rates per run';
+  const pwvOn = ($('#rsPwvOn') as HTMLInputElement).checked;
+  let pwvs: number[] | undefined;
+  if (pwvOn) {
+    const p0 = Number(($('#rsPwv0') as HTMLInputElement).value), p1 = Number(($('#rsPwv1') as HTMLInputElement).value), ps = Number(($('#rsPwvStep') as HTMLInputElement).value);
+    if (![p0, p1, ps].every(Number.isFinite) || ps <= 0 || p1 < p0 || p0 < 4 || p1 > 16) return 'aortic PWV must run from 4 to 16 m/s with a positive step';
+    pwvs = []; for (let v = p0; v <= p1 + 1e-9; v += ps) pwvs.push(Math.round(v * 100) / 100);
+    if (pwvs.length > 12) return 'at most 12 aortic PWV levels per run';
+  }
   const heart = pressed('#rsHeart');
   const vcoOn = ($('#rsVcoOn') as HTMLInputElement).checked;
   if (vcoOn && heart !== 1) return 'caval occlusion needs the Ventricle (v3) heart model';
   const vmodes = $$<HTMLInputElement>('#rsVcoModes input').filter(i => i.checked).map(i => Number(i.value));
   const vco = vcoOn ? { every: ($('#rsVcoEvery') as HTMLInputElement).checked && vmodes.length > 0, modes: vmodes, dropPes: Number(($('#rsVcoDrop') as HTMLSelectElement).value), beats: Number(($('#rsVcoBeats') as HTMLSelectElement).value) } : undefined;
-  return { sexes, ages, hrs, modes, heart, hrRest: rest, ...(vco ? { vco } : {}) };
+  return { sexes, ages, hrs, modes, heart, hrRest: rest, ...(pwvs ? { pwvs } : {}), ...(vco ? { vco } : {}) };
 }
 
 /** Show how many occlusions the current choices mean and roughly how long they take. */
 function vcoEstimate(): void {
   const el = document.getElementById('rsVcoEst'); if (!el) return;
+  const pwvOn = ($('#rsPwvOn') as HTMLInputElement).checked;
+  for (const id of ['#rsPwv0', '#rsPwv1', '#rsPwvStep']) ($(id) as HTMLInputElement).disabled = !pwvOn;
+  const pe = document.getElementById('rsPwvEst');
+  if (pe) {
+    const oo = readResearchOptions();
+    pe.textContent = !pwvOn ? 'each patient keeps the calibrated PWV for their age'
+      : typeof oo === 'string' ? `(${oo})`
+      : `· ${oo.pwvs!.length} levels × ${oo.sexes.length * oo.ages.length} patient${oo.sexes.length * oo.ages.length === 1 ? '' : 's'} = ${oo.pwvs!.length * oo.sexes.length * oo.ages.length} patients`;
+  }
   const every = $('#rsVcoEvery') as HTMLInputElement, on = ($('#rsVcoOn') as HTMLInputElement).checked;
   every.disabled = !on;
   $$<HTMLInputElement>('#rsVcoModes input').forEach(i => { i.disabled = !on || !every.checked; });
